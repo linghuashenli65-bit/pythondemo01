@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FileBrain - 本地文件语义搜索</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d29;
+    --surface2: #232738;
+    --border: #2e3348;
+    --text: #e4e6f0;
+    --text2: #8b8fa8;
+    --accent: #6c5ce7;
+    --accent2: #a29bfe;
+    --green: #00b894;
+    --yellow: #fdcb6e;
+    --red: #e17055;
+    --radius: 10px;
+    --shadow: 0 4px 24px rgba(0,0,0,.3);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .app { max-width: 960px; margin: 0 auto; padding: 24px 20px; }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 0; border-bottom: 1px solid var(--border); margin-bottom: 24px;
+  }
+  header h1 {
+    font-size: 22px; font-weight: 700;
+    background: linear-gradient(135deg, var(--accent2), var(--accent));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  header .sub { font-size: 12px; color: var(--text2); }
+  header .status { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot.green { background: var(--green); }
+  .dot.yellow { background: var(--yellow); }
+  .dot.red { background: var(--red); }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; color: var(--text2); text-transform: uppercase; letter-spacing: .5px; }
+
+  /* Stats grid */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat-box {
+    background: var(--surface2); border-radius: var(--radius); padding: 16px; text-align: center;
+    border: 1px solid var(--border);
+  }
+  .stat-box .num { font-size: 28px; font-weight: 700; }
+  .stat-box .label { font-size: 12px; color: var(--text2); margin-top: 4px; }
+
+  /* Search */
+  .search-box {
+    display: flex; gap: 10px; margin-bottom: 16px;
+  }
+  .search-box input {
+    flex: 1; padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--border);
+    background: var(--surface2); color: var(--text); font-size: 15px; outline: none;
+    transition: border .2s;
+  }
+  .search-box input:focus { border-color: var(--accent); }
+  .search-box input::placeholder { color: var(--text2); }
+  .btn {
+    padding: 10px 20px; border-radius: var(--radius); border: none; cursor: pointer;
+    font-size: 14px; font-weight: 500; transition: all .2s; white-space: nowrap;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { background: var(--border); }
+  .btn-danger { background: var(--red); color: #fff; }
+  .btn-danger:hover { opacity: .85; }
+  .btn-sm { padding: 6px 14px; font-size: 12px; }
+
+  /* Directory input */
+  .dir-row { display: flex; gap: 10px; }
+  .dir-row input { flex: 1; padding: 10px 14px; border-radius: var(--radius); border: 1px solid var(--border);
+    background: var(--surface2); color: var(--text); font-size: 14px; outline: none; font-family: monospace;
+  }
+  .dir-row input:focus { border-color: var(--accent); }
+
+  /* Search results */
+  .result-group {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    margin-bottom: 10px; overflow: hidden;
+  }
+  .result-header {
+    padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
+    cursor: pointer; transition: background .2s;
+  }
+  .result-header:hover { background: var(--surface2); }
+  .result-header .file-name { font-weight: 600; font-size: 14px; color: var(--accent2); }
+  .result-header .file-path { font-size: 11px; color: var(--text2); margin-top: 2px; font-family: monospace; }
+  .result-header .score { font-size: 12px; color: var(--green); }
+  .result-matches { padding: 0 16px 12px; }
+  .match {
+    background: var(--surface2); border-radius: 6px; padding: 10px; margin-bottom: 6px;
+    font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+  }
+  .match .match-score { font-size: 11px; color: var(--text2); float: right; }
+  .empty-state { text-align: center; padding: 48px 20px; color: var(--text2); }
+  .empty-state .icon { font-size: 48px; margin-bottom: 12px; opacity: .5; }
+  .loading { text-align: center; padding: 24px; color: var(--text2); }
+  .spinner { display: inline-block; width: 24px; height: 24px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Index progress */
+  .progress-bar {
+    height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; margin: 8px 0;
+  }
+  .progress-bar .fill {
+    height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width .3s; width: 0%;
+  }
+  .index-status { font-size: 13px; color: var(--text2); }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 2px; margin-bottom: 20px; background: var(--surface); border-radius: var(--radius); padding: 4px; }
+  .tab {
+    flex: 1; padding: 10px; text-align: center; border-radius: 8px; cursor: pointer;
+    font-size: 14px; color: var(--text2); transition: all .2s; border: none; background: none;
+  }
+  .tab.active { background: var(--accent); color: #fff; }
+  .tab:hover:not(.active) { background: var(--surface2); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* File list */
+  .file-list { max-height: 300px; overflow-y: auto; margin-top: 8px; }
+  .file-list .file-item {
+    padding: 6px 10px; font-size: 12px; font-family: monospace; color: var(--text2);
+    border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .file-list .file-item:last-child { border: none; }
+
+  /* Settings */
+  .setting-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .setting-row label { min-width: 100px; font-size: 13px; color: var(--text2); }
+  .setting-row input { flex: 1; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface2); color: var(--text); font-size: 13px; outline: none; font-family: monospace;
+  }
+  .setting-row input:focus { border-color: var(--accent); }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px 24px; font-size: 14px; box-shadow: var(--shadow);
+    opacity: 0; transition: opacity .3s; z-index: 999;
+  }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 640px) {
+    .app { padding: 16px 12px; }
+    .search-box { flex-direction: column; }
+    .dir-row { flex-direction: column; }
+    header { flex-direction: column; align-items: flex-start; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>FileBrain</h1>
+      <div class="sub">本地文件语义搜索引擎</div>
+    </div>
+    <div class="status">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">连接中...</span>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="search">搜索</button>
+    <button class="tab" data-tab="index">索引管理</button>
+    <button class="tab" data-tab="settings">设置</button>
+  </div>
+
+  <!-- Tab: 搜索 -->
+  <div class="tab-content active" id="tab-search">
+    <div class="search-box">
+      <input type="text" id="searchInput" placeholder="用自然语言搜索文件内容，例如：上个月的数据库迁移方案..." autofocus>
+      <button class="btn btn-primary" id="searchBtn">搜索</button>
+    </div>
+    <div id="searchResults"></div>
+  </div>
+
+  <!-- Tab: 索引管理 -->
+  <div class="tab-content" id="tab-index">
+    <div class="card">
+      <h2>添加目录</h2>
+      <div class="dir-row">
+        <input type="text" id="dirInput" placeholder="输入目录路径，例如 C:\Users\27644\Documents">
+        <button class="btn btn-primary" id="indexBtn">开始索引</button>
+      </div>
+      <div class="index-status" id="indexStatus"></div>
+      <div class="progress-bar"><div class="fill" id="progressFill"></div></div>
+    </div>
+
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-box"><div class="num" id="statChunks">0</div><div class="label">文本块</div></div>
+      <div class="stat-box"><div class="num" id="statFiles">0</div><div class="label">文件数</div></div>
+    </div>
+
+    <div class="card">
+      <h2>已索引的文件</h2>
+      <div class="file-list" id="fileList"><div class="empty-state">暂无索引数据</div></div>
+      <div style="margin-top: 12px; display: flex; gap: 8px;">
+        <button class="btn btn-secondary btn-sm" id="refreshStatsBtn">刷新</button>
+        <button class="btn btn-danger btn-sm" id="clearIndexBtn">清空索引</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab: 设置 -->
+  <div class="tab-content" id="tab-settings">
+    <div class="card">
+      <h2>MiMo API 配置</h2>
+      <div class="setting-row">
+        <label>API Key</label>
+        <input type="password" id="apiKeyInput" placeholder="输入你的 MiMo API Key">
+        <button class="btn btn-primary btn-sm" id="saveApiKeyBtn">保存</button>
+      </div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.6;margin-top:8px;">
+        配置 MiMo API Key 后可启用：<br>
+        • 推理模型重排序（搜索结果更精准）<br>
+        • 多模态模型图片内容识别（OCR + 语义理解）<br>
+        • 文本摘要生成（索引更智能）<br>
+        未配置时仍可使用本地向量搜索，功能不受影响。
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>关于 FileBrain</h2>
+      <div style="font-size:13px;color:var(--text2);line-height:1.8;">
+        版本 1.0.0<br>
+        技术栈: FastAPI + ChromaDB + ONNX MiniLM<br>
+        数据全部存储在本地: <code id="dataDir" style="background:var(--surface2);padding:2px 6px;border-radius:4px;font-size:12px;"></code>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ====== API ======
+const API = {
+  async get(url) {
+    const r = await fetch(url);
+    if (!r.ok) { const e = await r.json().catch(()=>({})); throw new Error(e.detail || r.statusText); }
+    return r.json();
+  },
+  async post(url, data) {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!r.ok) { const e = await r.json().catch(()=>({})); throw new Error(e.detail || r.statusText); }
+    return r.json();
+  },
+};
+
+// ====== 状态 ======
+let stats = { total_chunks: 0, total_files: 0, files: [] };
+
+// ====== DOM ======
+const $ = id => document.getElementById(id);
+const searchInput = $('searchInput');
+const searchBtn = $('searchBtn');
+const searchResults = $('searchResults');
+const dirInput = $('dirInput');
+const indexBtn = $('indexBtn');
+const indexStatus = $('indexStatus');
+const progressFill = $('progressFill');
+const statusDot = $('statusDot');
+const statusText = $('statusText');
+const toastEl = $('toast');
+
+// ====== Toast ======
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3000);
+}
+
+// ====== 搜索 ======
+let searchTimer;
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(doSearch, 300);
+});
+searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+searchBtn.addEventListener('click', doSearch);
+
+async function doSearch() {
+  const q = searchInput.value.trim();
+  if (!q) { searchResults.innerHTML = '<div class="empty-state">输入关键词开始搜索</div>'; return; }
+
+  searchResults.innerHTML = '<div class="loading"><div class="spinner"></div><div style="margin-top:8px">正在搜索...</div></div>';
+  try {
+    const data = await API.post('/api/search', { q, top_k: 20 });
+    renderResults(data);
+  } catch (e) {
+    searchResults.innerHTML = `<div class="empty-state">搜索失败: ${e.message}</div>`;
+  }
+}
+
+function renderResults(data) {
+  if (!data.results || data.results.length === 0) {
+    searchResults.innerHTML = '<div class="empty-state"><div class="icon">🔍</div>没有找到相关内容<br><span style="font-size:13px">试试换一个关键词，或先索引更多文件</span></div>';
+    return;
+  }
+
+  let html = `<div style="font-size:13px;color:var(--text2);margin-bottom:12px">找到 ${data.total} 个相关文件</div>`;
+  for (const group of data.results) {
+    const score = (group.score * 100).toFixed(1);
+    html += `<div class="result-group">
+      <div class="result-header" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
+        <div>
+          <div class="file-name">${esc(group.filename)}</div>
+          <div class="file-path">${esc(group.file)}</div>
+        </div>
+        <div class="score">${score}%</div>
+      </div>
+      <div class="result-matches" style="display:block">`;
+    for (const m of group.matches.slice(0, 3)) {
+      html += `<div class="match"><span class="match-score">${(m.score * 100).toFixed(1)}%</span>${esc(m.text)}</div>`;
+    }
+    if (group.matches.length > 3) {
+      html += `<div style="font-size:12px;color:var(--text2);text-align:center;padding:4px">还有 ${group.matches.length - 3} 个匹配段落</div>`;
+    }
+    html += `</div></div>`;
+  }
+  searchResults.innerHTML = html;
+}
+
+function esc(s) {
+  if (!s) return '';
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// ====== 索引 ======
+indexBtn.addEventListener('click', async () => {
+  const dir = dirInput.value.trim();
+  if (!dir) { toast('请输入目录路径'); return; }
+  await startIndex(dir);
+});
+
+async function startIndex(dir) {
+  indexBtn.disabled = true;
+  indexBtn.textContent = '启动中...';
+  indexStatus.textContent = '正在启动索引...';
+  progressFill.style.width = '0%';
+
+  try {
+    // 启动后台索引
+    await API.post('/api/index', { path: dir });
+    indexStatus.textContent = '索引已启动，正在处理...';
+    toast('索引已启动');
+
+    // 轮询进度
+    let pollCount = 0;
+    const poll = setInterval(async () => {
+      try {
+        const st = await API.get('/api/index-status');
+        if (st.running) {
+          const pct = Math.min(95, Math.round((st.done / Math.max(st.total || 1, 1)) * 100));
+          progressFill.style.width = pct + '%';
+          indexStatus.textContent = `正在索引... 已处理 ${st.done} 个文件`;
+        } else {
+          // 完成
+          clearInterval(poll);
+          progressFill.style.width = '100%';
+          if (st.errors > 0) {
+            indexStatus.textContent = `✓ 完成（${st.total} 个文件，${st.errors} 个错误）`;
+          } else {
+            indexStatus.textContent = `✓ 索引完成：${st.total} 个文件`;
+          }
+          indexBtn.disabled = false;
+          indexBtn.textContent = '开始索引';
+          await refreshStats();
+          toast(`索引完成: ${st.total} 个文件`);
+        }
+      } catch (e) {
+        // continue polling
+      }
+      pollCount++;
+      if (pollCount > 600) { clearInterval(poll); } // 10 分钟超时
+    }, 1000);
+  } catch (e) {
+    indexStatus.textContent = `✗ 启动失败: ${e.message}`;
+    toast('索引启动失败: ' + e.message);
+    indexBtn.disabled = false;
+    indexBtn.textContent = '开始索引';
+  }
+}
+
+// ====== 统计 ======
+async function refreshStats() {
+  try {
+    stats = await API.get('/api/stats');
+    $('statChunks').textContent = stats.total_chunks || 0;
+    $('statFiles').textContent = stats.total_files || 0;
+
+    const fl = $('fileList');
+    if (stats.files && stats.files.length > 0) {
+      fl.innerHTML = stats.files.map(f => `<div class="file-item" title="${esc(f)}">${esc(f)}</div>`).join('');
+    } else {
+      fl.innerHTML = '<div class="empty-state">暂无索引数据</div>';
+    }
+  } catch (e) {
+    console.error('刷新统计失败', e);
+  }
+}
+$('refreshStatsBtn').addEventListener('click', refreshStats);
+
+$('clearIndexBtn').addEventListener('click', async () => {
+  if (!confirm('确定要清空所有索引？此操作不可恢复。')) return;
+  try {
+    await API.post('/api/clear', {});
+    toast('索引已清空');
+    await refreshStats();
+  } catch (e) { toast('清空失败: ' + e.message); }
+});
+
+// ====== 设置 ======
+$('saveApiKeyBtn').addEventListener('click', async () => {
+  const key = $('apiKeyInput').value.trim();
+  try {
+    await API.post('/api/config', { mimo_api_key: key });
+    toast('API Key 已保存');
+    await checkStatus();
+  } catch (e) { toast('保存失败: ' + e.message); }
+});
+
+// ====== 状态检查 ======
+async function checkStatus() {
+  try {
+    const data = await API.get('/api/status');
+    if (data.mimo_ready) {
+      statusDot.className = 'dot green';
+      statusText.textContent = 'MiMo 已连接';
+    } else {
+      statusDot.className = 'dot yellow';
+      statusText.textContent = 'MiMo 未配置';
+    }
+    if (data.stats) {
+      stats = data.stats;
+      $('statChunks').textContent = stats.total_chunks || 0;
+      $('statFiles').textContent = stats.total_files || 0;
+    }
+  } catch (e) {
+    statusDot.className = 'dot red';
+    statusText.textContent = '服务未连接';
+  }
+}
+
+// ====== Tab 切换 ======
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    $(`tab-${tab.dataset.tab}`).classList.add('active');
+    if (tab.dataset.tab === 'index') refreshStats();
+  });
+});
+
+// ====== 初始化 ======
+checkStatus();
+refreshStats();
+$('dataDir').textContent = 'backend/data/';
+
+// 从 URL 参数读取初始目录
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.has('dir')) {
+  dirInput.value = urlParams.get('dir');
+}
+</script>
+</body>
+</html>
