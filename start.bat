@@ -14,30 +14,29 @@ echo.
 set PYTHONIOENCODING=utf-8
 set PYTHONPATH=%CD%
 
-:: 尝试 Anaconda Python
+:: 先试 Anaconda Python（最可靠）
+if exist "C:\ProgramData\anaconda3\python.exe" (
+    echo   [使用 Anaconda Python]
+    "C:\ProgramData\anaconda3\python.exe" run.py
+    goto :end
+)
+
+:: 再试系统 python
 where python >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
+    echo   [使用系统 Python]
     python run.py
-    if %ERRORLEVEL% EQU 0 goto :end
+    goto :end
 )
 
-:: 尝试 python3
-where python3 >nul 2>&1
-if %ERRORLEVEL% EQU 0 (
-    python3 run.py
-    if %ERRORLEVEL% EQU 0 goto :end
-)
-
-:: 尝试 Anaconda 路径
-if exist "C:\ProgramData\anaconda3\python.exe" (
-    "C:\ProgramData\anaconda3\python.exe" run.py
-    if %ERRORLEVEL% EQU 0 goto :end
-)
-
+:: 都没找到
 echo.
-echo   ! 未找到 Python，请先安装 Python 3.10+
+echo   ! 未找到 Python
+echo   请先安装 Python 或检查 https://python.org
 pause
 exit /b 1
 
 :end
+echo.
+echo   服务已停止，关闭此窗口退出。
 pause
